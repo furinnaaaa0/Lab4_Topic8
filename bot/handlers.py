@@ -1,5 +1,6 @@
 import uuid
 
+
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import (
@@ -8,7 +9,8 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     InlineKeyboardButton
 )
-
+from pathlib import Path
+from aiogram.types import FSInputFile
 from services.yandex_api import search_tracks, get_yandex_top
 from analysis.statics import (
     get_statistics,
@@ -68,6 +70,7 @@ async def help_handler(message: Message):
         "/stats — общая статистика датасета\n"
         "/correlation — проверка корреляции\n"
         "/genres — популярные жанры\n"
+        "/charts — просмотр графиков анализа\n"
     )
 
 
@@ -362,6 +365,40 @@ async def genres_handler(message: Message):
         print(f"Ошибка получения жанров: {error}")
         await message.answer(
             "Не удалось получить информацию о жанрах."
+        )
+
+@router.message(Command("charts"))
+async def charts_handler(message: Message):
+    base_dir = Path(__file__).resolve().parent.parent
+    graphs_dir = base_dir / "graphs"
+
+    charts = [
+        ("popularity.png", "📊 Распределение популярности песен"),
+        ("energy_popularity.png", "📈 Зависимость популярности от энергичности"),
+        ("correlation_matrix.png", "🎼 Матрица корреляций музыкальных характеристик")
+    ]
+
+    try:
+        for filename, caption in charts:
+            chart_path = graphs_dir / filename
+
+            if not chart_path.exists():
+                await message.answer(
+                    f"График {filename} не найден. "
+                    "Сначала запусти analysis/visualize.py."
+                )
+                return
+
+            photo = FSInputFile(chart_path)
+            await message.answer_photo(
+                photo=photo,
+                caption=caption
+            )
+
+    except Exception as error:
+        print(f"Ошибка отправки графиков: {error}")
+        await message.answer(
+            "Не удалось отправить графики."
         )
 
 # Единый обработчик кнопок избранного и настроек

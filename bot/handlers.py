@@ -10,6 +10,11 @@ from aiogram.types import (
 )
 
 from services.yandex_api import search_tracks, get_yandex_top
+from analysis.statics import (
+    get_statistics,
+    get_correlation,
+    get_genres
+)
 from database.db import (
     add_favorite,
     get_favorites,
@@ -58,8 +63,13 @@ async def help_handler(message: Message):
         "/search — поиск песни\n"
         "/favorites — избранное\n"
         "/settings — настройки\n"
-        "/top — топ Яндекс Музыки\n"
+        "/top — топ Яндекс Музыки\n\n"
+        "📊 Статистика музыкальных данных:\n"
+        "/stats — общая статистика датасета\n"
+        "/correlation — проверка корреляции\n"
+        "/genres — популярные жанры\n"
     )
+
 
 
 @router.message(Command("search"))
@@ -280,6 +290,78 @@ async def top_handler(message: Message):
     except Exception as error:
         await message.answer(
             f"Не удалось загрузить чарт.\nОшибка: {error}"
+        )
+
+@router.message(Command("stats"))
+async def stats_handler(message: Message):
+    try:
+        stats = get_statistics()
+
+        await message.answer(
+            "📊 <b>Общая статистика музыкального датасета</b>\n\n"
+            f"🎵 Количество песен: {stats['tracks']}\n"
+            f"🎼 Количество жанров: {stats['genres']}\n"
+            f"⭐️ Средняя популярность: {stats['avg_popularity']:.2f}\n"
+            f"⚡️ Средняя энергичность: {stats['avg_energy']:.2f}\n"
+            f"⏱️ Средняя продолжительность: "
+            f"{stats['avg_duration']:.2f} мин.",
+            parse_mode="HTML"
+        )
+
+    except Exception as error:
+        print(f"Ошибка получения статистики: {error}")
+        await message.answer(
+            "Не удалось получить статистику музыкальных данных."
+        )
+
+
+@router.message(Command("correlation"))
+async def correlation_handler(message: Message):
+    try:
+        result = get_correlation()
+
+        correlation = result["correlation"]
+        p_value = result["p_value"]
+
+        await message.answer(
+            "📈 <b>Проверка статистической гипотезы</b>\n\n"
+            "Исследуем связь между энергичностью и популярностью песен.\n\n"
+            f"📊 Коэффициент корреляции Пирсона: {correlation:.4f}\n"
+            f"📉 P-value: {p_value:.6f}\n\n"
+            f"📝 <b>Вывод:</b>\n{result['conclusion']}",
+            parse_mode="HTML"
+        )
+
+    except Exception as error:
+        print(f"Ошибка проверки корреляции: {error}")
+        await message.answer(
+            "Не удалось выполнить проверку корреляции."
+        )
+
+
+@router.message(Command("genres"))
+async def genres_handler(message: Message):
+    try:
+        genres = get_genres()
+
+        if genres.empty:
+            await message.answer("Информация о жанрах отсутствует.")
+            return
+
+        text = "🎼 <b> Жанры </b>\n\n"
+
+        for position, (genre, count) in enumerate(
+            genres.items(),
+            start=1
+        ):
+            text += f"{position}. {genre} — {count} песен\n"
+
+        await message.answer(text, parse_mode="HTML")
+
+    except Exception as error:
+        print(f"Ошибка получения жанров: {error}")
+        await message.answer(
+            "Не удалось получить информацию о жанрах."
         )
 
 # Единый обработчик кнопок избранного и настроек

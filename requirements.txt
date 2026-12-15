@@ -6,3 +6,4 @@ numpy
 matplotlib
 scipy
 python-dotenv
+yandex-music

@@ -153,3 +153,104 @@ async def search_handler(message: Message):
         await message.answer(
             "Не удалось выполнить поиск. Попробуй ещё раз позже."
         )
+
+
+@router.message(Command("favorites"))
+async def favorites_handler(message: Message):
+    if message.from_user is None:
+        await message.answer("Не удалось определить пользователя.")
+        return
+
+    favorites = await get_favorites(message.from_user.id)
+
+    if not favorites:
+        await message.answer(
+            "⭐️ Твоё избранное пока пустое.\n\n"
+            "Найди песню через /search и добавь её в избранное."
+        )
+        return
+
+    await message.answer(
+        "⭐️ <b>Твоё избранное:</b>",
+        parse_mode="HTML"
+    )
+
+    for track_data in favorites:
+        duration_ms = track_data["duration"] or 0
+        minutes = duration_ms // 60000
+        seconds = (duration_ms % 60000) // 1000
+
+        text = (
+            f"🎵 <b>{track_data['name']}</b>\n"
+            f"👤 Исполнитель: {track_data['artist']}\n"
+            f"💿 Альбом: {track_data['album'] or 'Неизвестно'}\n"
+            f"⏱️ Длительность: {minutes}:{seconds:02d}\n"
+        )
+
+        yandex_url = track_data.get("yandex_url")
+
+        # Для старых записей пробуем найти песню в Яндекс Музыке
+        if not yandex_url:
+            try:
+                query = f"{track_data['artist']} {track_data['name']}"
+                found_tracks = await search_tracks(query, limit=5)
+
+                for found in found_tracks:
+                    same_name = (
+                        found["name"].strip().lower()
+                        == track_data["name"].strip().lower()
+                    )
+                    same_artist = (
+                        track_data["artist"].strip().lower()
+                        in found["artist"].strip().lower()
+                    )
+
+                    if same_name and same_artist and found.get("link"):
+                        yandex_url = found["link"]
+                        break
+
+            except Exception as error:
+                print(f"Ошибка поиска старой песни: {error}")
+
+        if yandex_url:
+            text += (
+                f'\n<a href="{yandex_url}">'
+                "🎧 Открыть в Яндекс Музыке</a>"
+            )
+        else:
+            text += "\n🎧 Ссылка на Яндекс Музыку не найдена."
+
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="❌ Удалить из избранного",
+                        callback_data=f"delete:{track_data['id']}"
+                    )
+                ]
+            ]
+        )
+
+        await message.answer(
+            text,
+            parse_mode="HTML",
+            reply_markup=keyboard
+        )
+
+
+@router.message(Command("settings"))
+async def settings_handler(message: Message):
+    if message.from_user is None:
+        await message.answer("Не удалось определить пользователя.")
+        return
+
+    user_id = message.from_user.id
+    current_limit = await get_settings(user_id)
+
+    await message.answer(
+        f"⚙️ <b>Настройки MusicInfoBot</b>\n\n"
+        f"Количество результатов поиска: {current_limit}",
+        parse_mode="HTML",
+        reply_markup=settings_keyboard(current_limit)
+    )
+

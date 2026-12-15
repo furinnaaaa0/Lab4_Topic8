@@ -281,3 +281,102 @@ async def top_handler(message: Message):
         await message.answer(
             f"Не удалось загрузить чарт.\nОшибка: {error}"
         )
+
+# Единый обработчик кнопок избранного и настроек
+@router.callback_query()
+async def callback_handler(callback: CallbackQuery):
+    data = callback.data or ""
+
+    if callback.from_user is None:
+        await callback.answer("Не удалось определить пользователя.")
+        return
+
+    try:
+        # Добавление песни в избранное
+        if data.startswith("fav:"):
+            _, search_id, index_text = data.split(":")
+            index = int(index_text)
+
+            cache_key = (
+                callback.from_user.id,
+                search_id,
+                index
+            )
+
+            track_data = search_cache.get(cache_key)
+
+            if track_data is None:
+                await callback.answer(
+                    "Не удалось найти эту песню. Выполни поиск заново.",
+                    show_alert=True
+                )
+                return
+
+            added = await add_favorite(
+                callback.from_user.id,
+                track_data
+            )
+
+            if added:
+                await callback.answer(
+                    "Песня добавлена в избранное! ⭐️",
+                    show_alert=True
+                )
+            else:
+                await callback.answer(
+                    "Эта песня уже есть в избранном.",
+                    show_alert=True
+                )
+
+        # Удаление песни из избранного
+        elif data.startswith("delete:"):
+            favorite_id = int(data.split(":")[1])
+
+            deleted = await delete_favorite(
+                callback.from_user.id,
+                favorite_id
+            )
+
+            if deleted:
+                if isinstance(callback.message, Message):
+                    await callback.message.edit_text(
+                        "🗑 Песня удалена из избранного."
+                    )
+
+                await callback.answer("Песня удалена!")
+            else:
+                await callback.answer(
+                    "Песня не найдена.",
+                    show_alert=True
+                )
+
+        # Изменение настроек
+        elif data.startswith("settings:"):
+            limit = int(data.split(":")[1])
+
+            if limit not in (3, 5, 10):
+                await callback.answer("Недопустимое значение.")
+                return
+
+            await update_settings(callback.from_user.id, limit)
+
+            if isinstance(callback.message, Message):
+                await callback.message.edit_text(
+                    f"⚙️ <b>Настройки MusicInfoBot</b>\n\n"
+                    f"Количество результатов поиска: {limit}",
+                    parse_mode="HTML",
+                    reply_markup=settings_keyboard(limit)
+                )
+
+            await callback.answer("Настройки сохранены!")
+
+        else:
+            await callback.answer()
+
+    except Exception as error:
+        print(f"Ошибка обработки кнопки: {error}")
+        await callback.answer(
+            "Не удалось выполнить действие.",
+            show_alert=True
+        )
+

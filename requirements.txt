@@ -1,0 +1,8 @@
+aiogram>=3.22.0
+aiohttp
+aiosqlite
+pandas
+numpy
+matplotlib
+scipy
+python-dotenv

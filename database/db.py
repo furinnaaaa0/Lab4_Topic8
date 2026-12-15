@@ -41,3 +41,72 @@ async def init_db():
         """)
 
         await db.commit()
+
+
+async def add_favorite(user_id: int, track_data: dict) -> bool:
+    track_id = track_data.get("track_id", track_data.get("id"))
+
+    if track_id is None:
+        raise ValueError("У песни отсутствует идентификатор")
+
+    name = track_data.get("name")
+    artist = track_data.get("artist")
+
+    if not name or not artist:
+        raise ValueError("У песни отсутствует название или исполнитель")
+
+    async with aiosqlite.connect(DB_PATH) as db:
+        cursor = await db.execute("""
+            INSERT OR IGNORE INTO favorites (
+                user_id,
+                track_id,
+                name,
+                artist,
+                album,
+                duration,
+                release_date,
+                yandex_url
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            user_id,
+            str(track_id),
+            name,
+            artist,
+            track_data.get("album"),
+            track_data.get("duration"),
+            track_data.get("release_date"),
+            track_data.get("link", track_data.get("yandex_url"))
+        ))
+
+        await db.commit()
+
+        return cursor.rowcount > 0
+
+
+async def get_favorites(user_id: int) -> list[dict]:
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+
+        cursor = await db.execute("""
+            SELECT *
+            FROM favorites
+            WHERE user_id = ?
+            ORDER BY id DESC
+        """, (user_id,))
+
+        rows = await cursor.fetchall()
+
+        return [dict(row) for row in rows]
+
+
+async def delete_favorite(user_id: int, favorite_id: int) -> bool:
+    async with aiosqlite.connect(DB_PATH) as db:
+        cursor = await db.execute("""
+            DELETE FROM favorites
+            WHERE id = ? AND user_id = ?
+        """, (favorite_id, user_id))
+
+        await db.commit()
+
+        return cursor.rowcount > 0

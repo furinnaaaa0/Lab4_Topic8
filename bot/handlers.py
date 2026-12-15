@@ -254,3 +254,30 @@ async def settings_handler(message: Message):
         reply_markup=settings_keyboard(current_limit)
     )
 
+
+@router.message(Command("top"))
+async def top_handler(message: Message):
+    try:
+        await message.answer("🏆 Загружаю глобальный чарт Яндекс Музыки...")
+
+        tracks = await get_yandex_top(10)
+
+        if not tracks:
+            await message.answer("Не удалось получить список композиций.")
+            return
+
+        text = "🏆 <b>Глобальный ТОП Яндекс Музыки</b>\n\n"
+
+        for track in tracks:
+            text += (
+                f"{track['mark']} <b>{track['position']}.</b> "
+                f"{track['name']}\n"
+                f"👤 {track['artist']}\n\n"
+            )
+
+        await message.answer(text, parse_mode="HTML")
+
+    except Exception as error:
+        await message.answer(
+            f"Не удалось загрузить чарт.\nОшибка: {error}"
+        )
